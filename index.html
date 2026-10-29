@@ -37,6 +37,13 @@ h2{font-size:16px;margin:18px 0 8px}
   flex-wrap:wrap;border-top:1px solid var(--line);padding-top:20px}
 label.shuffle{display:flex;gap:8px;align-items:center;font-size:14px;
   color:var(--muted);cursor:pointer}
+label.shuffle:has(input:disabled){opacity:.45;cursor:default}
+.start-at{margin:0 0 18px}
+.start-at-row{display:flex;align-items:center;gap:10px;font-size:14px;color:var(--muted)}
+.start-at input{width:78px;padding:8px 10px;border:1px solid var(--line);border-radius:8px;
+  font:inherit;font-size:15px;text-align:center;color:var(--ink);background:#fff}
+.start-at input:focus{outline:2px solid rgba(37,99,235,.25);border-color:var(--blue)}
+.start-at-hint{margin-top:6px;font-size:12.5px;color:var(--muted)}
 .btn{border:1px solid var(--line);background:#fff;color:var(--ink);font:inherit;
   font-size:15px;padding:11px 20px;border-radius:10px;cursor:pointer;
   touch-action:manipulation;
@@ -142,6 +149,14 @@ footer{max-width:820px;margin:0 auto;
       <li><span class="dot ms"></span><div><b>Несколько ответов</b> — отметь все подходящие; засчитывается только точный набор.</div></li>
       <li><span class="dot fib"></span><div><b>Свободный ответ</b> — впиши формулировку. Если автосверка не совпала, сравни с эталоном и засчитай себя сам.</div></li>
     </ul>
+    <div class="start-at">
+      <div class="start-at-row">
+        <label for="startAt">Начать с вопроса №</label>
+        <input id="startAt" type="number" min="1" max="69" step="1" inputmode="numeric" placeholder="1">
+        <span>из 69</span>
+      </div>
+      <div class="start-at-hint">Предыдущие вопросы засчитаются правильными</div>
+    </div>
     <div class="start-row">
       <label class="shuffle"><input type="checkbox" id="shuffleChk"> Перемешать вопросы</label>
       <button class="btn primary" id="startBtn">Начать тренировку</button>
@@ -219,10 +234,18 @@ function buildOrder(shuffle){
   return idx;
 }
 
-function startSession(order, shuffle){
-  state = {order, results: new Array(order.length).fill(null), pos: 0, q: null,
-           shuffle: !!shuffle};
+function startSession(order, shuffle, skip){
+  skip = Math.max(0, Math.min(order.length - 1, skip || 0));
+  state = {order, results: new Array(order.length).fill(null), pos: skip, q: null,
+           shuffle: !!shuffle, skipped: skip};
+  for(let i = 0; i < skip; i++) state.results[i] = {ok: true, skipped: true};
   renderQuestion();
+}
+
+function chosenStart(){
+  const n = parseInt($("startAt").value, 10);
+  if(!Number.isFinite(n)) return 1;
+  return Math.max(1, Math.min(DATA.length, n));
 }
 
 function updateScore(){
@@ -425,7 +448,9 @@ function finish(){
   $("bar").style.width = "100%";
   $("finishScore").textContent = `${ok} / ${total}`;
   $("finishPct").textContent = `${pct}%`;
-  $("finishMsg").textContent = verdict(pct);
+  const skipped = state.skipped || 0;
+  $("finishMsg").textContent = verdict(pct) +
+    (skipped ? ` Пропущено и засчитано верными: ${skipped}.` : "");
 
   const wrong = [];
   state.order.forEach((n, i) => {
@@ -447,10 +472,18 @@ function finish(){
   window.scrollTo({top: 0, behavior: "smooth"});
 }
 
+$("startAt").addEventListener("input", () => {
+  const skip = $("startAt").value.trim() !== "" && chosenStart() > 1;
+  $("shuffleChk").disabled = skip;
+  if(skip) $("shuffleChk").checked = false;
+});
+
 $("startBtn").addEventListener("click", () => {
-  const sh = $("shuffleChk").checked;
+  const from = chosenStart();
+  $("startAt").value = from;
+  const sh = from === 1 && $("shuffleChk").checked;
   $("screen-start").hidden = true;
-  startSession(buildOrder(sh), sh);
+  startSession(buildOrder(sh), sh, from - 1);
 });
 
 $("retryAll").addEventListener("click", () => {
